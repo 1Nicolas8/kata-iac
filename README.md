@@ -1,6 +1,8 @@
 # kata-iac
 
-Infraestructura de la Plataforma de Evaluación Técnica en AWS, en `us-east-1`. Sigue el ADR-005 y el ADR-004. No modifica `kata-backend`, `kata-frontend`, `kata-database` ni `kata-documentation`.
+> Documentación central del proyecto: **[kata-documentation](https://github.com/1Nicolas8/kata-documentation)**
+
+Infraestructura de la Plataforma de Evaluación Técnica en AWS, en `us-east-1`. Es una propuesta de despliegue: el motor de ejecución se separa en workers que consumen colas. No modifica `kata-backend`, `kata-frontend`, `kata-database` ni `kata-documentation`.
 
 ## Estado
 

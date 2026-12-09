@@ -57,6 +57,8 @@ services:
       LLAVE_JWT: ${LLAVE_JWT:?Define LLAVE_JWT en .env (openssl rand -hex 32)}
       PUERTO: "3000"
       RUTA_DOCKER: /usr/bin/docker
+      POSTHOG_HOST: ${POSTHOG_HOST:-}
+      POSTHOG_TOKEN: ${POSTHOG_TOKEN:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     group_add:

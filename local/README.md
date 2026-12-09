@@ -13,6 +13,16 @@ openssl rand -hex 32          # pega el resultado en LLAVE_JWT
 docker compose up -d --build
 ```
 
+Variables del `.env` (la plantilla `.env.example` trae las básicas):
+
+| Variable | Para qué |
+| --- | --- |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Base de datos PostgreSQL del compose |
+| `LLAVE_JWT` | Llave de firma de los tokens; obligatoria |
+| `DOCKER_GID` | Grupo del socket de Docker (`0` en Docker Desktop) |
+| `DB_PORT`, `API_PORT`, `FRONT_PORT` | Puertos publicados en `127.0.0.1` |
+| `POSTHOG_HOST`, `POSTHOG_TOKEN` | Opcionales: activan la grabación de la sesión de resolución. Sin ellas la grabación queda deshabilitada |
+
 Abre http://127.0.0.1:4200. La API y su documentación Swagger están en http://127.0.0.1:3000/api/docs. El frontend publica el puerto 8080 del contenedor y reenvía `/api/` al backend.
 
 ## Parar y resetear

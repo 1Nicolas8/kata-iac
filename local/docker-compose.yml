@@ -1,0 +1,87 @@
+name: kata-local
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${DB_NAME:-kata}
+      POSTGRES_USER: ${DB_USER:-kata}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    volumes:
+      - kata_datos:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: flyway/flyway:11.20.3
+    command: -configFiles=flyway.toml migrate
+    working_dir: /flyway/project
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/${DB_NAME:-kata}
+      FLYWAY_USER: ${DB_USER:-kata}
+      FLYWAY_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    volumes:
+      - ../../kata-database:/flyway/project:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  sandbox-java:
+    build: ../../kata-backend/images/java
+    image: kata-sandbox-java:1
+    command: ["true"]
+    restart: "no"
+
+  sandbox-javascript:
+    build: ../../kata-backend/images/javascript
+    image: kata-sandbox-javascript:1
+    command: ["true"]
+    restart: "no"
+
+  sandbox-python:
+    build: ../../kata-backend/images/python
+    image: kata-sandbox-python:1
+    command: ["true"]
+    restart: "no"
+
+  backend:
+    build: ../../kata-backend
+    environment:
+      DATABASE_URL: postgresql://${DB_USER:-kata}:${DB_PASSWORD:?Define DB_PASSWORD en .env}@db:5432/${DB_NAME:-kata}
+      LLAVE_JWT: ${LLAVE_JWT:?Define LLAVE_JWT en .env (openssl rand -hex 32)}
+      PUERTO: "3000"
+      RUTA_DOCKER: /usr/bin/docker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-0}"
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      sandbox-java:
+        condition: service_completed_successfully
+      sandbox-javascript:
+        condition: service_completed_successfully
+      sandbox-python:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    build: ../../kata-frontend
+    ports:
+      - "127.0.0.1:${FRONT_PORT:-4200}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kata_datos:

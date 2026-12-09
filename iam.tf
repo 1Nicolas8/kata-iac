@@ -1,4 +1,4 @@
-data "aws_iam_policy_document" "asumir_ec2" {
+data "aws_iam_policy_document" "assume_ec2" {
   statement {
     actions = ["sts:AssumeRole"]
     principals {
@@ -9,27 +9,27 @@ data "aws_iam_policy_document" "asumir_ec2" {
 }
 
 resource "aws_iam_role" "api" {
-  name               = "${var.prefijo}-api"
-  assume_role_policy = data.aws_iam_policy_document.asumir_ec2.json
+  name               = "${var.prefix}-api"
+  assume_role_policy = data.aws_iam_policy_document.assume_ec2.json
 }
 
 resource "aws_iam_role" "worker" {
-  name               = "${var.prefijo}-worker"
-  assume_role_policy = data.aws_iam_policy_document.asumir_ec2.json
+  name               = "${var.prefix}-worker"
+  assume_role_policy = data.aws_iam_policy_document.assume_ec2.json
 }
 
-resource "aws_iam_role_policy_attachment" "api_sesion" {
+resource "aws_iam_role_policy_attachment" "api_session" {
   role       = aws_iam_role.api.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-resource "aws_iam_role_policy_attachment" "worker_sesion" {
+resource "aws_iam_role_policy_attachment" "worker_session" {
   role       = aws_iam_role.worker.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_role_policy" "api" {
-  name = "${var.prefijo}-api"
+  name = "${var.prefix}-api"
   role = aws_iam_role.api.id
 
   policy = jsonencode({
@@ -40,15 +40,15 @@ resource "aws_iam_role_policy" "api" {
         Effect = "Allow"
         Action = ["secretsmanager:GetSecretValue"]
         Resource = [
-          aws_secretsmanager_secret.llave_jwt.arn,
-          aws_db_instance.principal.master_user_secret[0].secret_arn,
+          aws_secretsmanager_secret.jwt_key.arn,
+          aws_db_instance.main.master_user_secret[0].secret_arn,
         ]
       },
       {
         Sid      = "PublicarEjecucion"
         Effect   = "Allow"
         Action   = ["sqs:SendMessage", "sqs:GetQueueAttributes"]
-        Resource = aws_sqs_queue.ejecucion.arn
+        Resource = aws_sqs_queue.execution.arn
       },
       {
         Sid    = "ConsumirResultados"
@@ -59,7 +59,7 @@ resource "aws_iam_role_policy" "api" {
           "sqs:ChangeMessageVisibility",
           "sqs:GetQueueAttributes",
         ]
-        Resource = aws_sqs_queue.resultados.arn
+        Resource = aws_sqs_queue.results.arn
       },
       {
         Sid      = "DescargarImagenDeLaApi"
@@ -78,7 +78,7 @@ resource "aws_iam_role_policy" "api" {
 }
 
 resource "aws_iam_role_policy" "worker" {
-  name = "${var.prefijo}-worker"
+  name = "${var.prefix}-worker"
   role = aws_iam_role.worker.id
 
   policy = jsonencode({
@@ -93,13 +93,13 @@ resource "aws_iam_role_policy" "worker" {
           "sqs:ChangeMessageVisibility",
           "sqs:GetQueueAttributes",
         ]
-        Resource = aws_sqs_queue.ejecucion.arn
+        Resource = aws_sqs_queue.execution.arn
       },
       {
         Sid      = "PublicarResultados"
         Effect   = "Allow"
         Action   = ["sqs:SendMessage", "sqs:GetQueueAttributes"]
-        Resource = aws_sqs_queue.resultados.arn
+        Resource = aws_sqs_queue.results.arn
       },
       {
         Sid      = "DescargarImagenDelWorker"
@@ -118,11 +118,11 @@ resource "aws_iam_role_policy" "worker" {
 }
 
 resource "aws_iam_instance_profile" "api" {
-  name = "${var.prefijo}-api"
+  name = "${var.prefix}-api"
   role = aws_iam_role.api.name
 }
 
 resource "aws_iam_instance_profile" "worker" {
-  name = "${var.prefijo}-worker"
+  name = "${var.prefix}-worker"
   role = aws_iam_role.worker.name
 }

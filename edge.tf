@@ -1,12 +1,12 @@
-data "aws_caller_identity" "actual" {}
+data "aws_caller_identity" "current" {}
 
 locals {
-  rutas_sin_inspeccion_de_cuerpo = "^/api/presentacion/asignaciones/[^/]+/preguntas/[^/]+/(ejecutar|enviar)$"
-  metrica                        = replace(var.prefijo, "-", "_")
+  body_inspection_exempt_paths = "^/api/presentacion/asignaciones/[^/]+/preguntas/[^/]+/(ejecutar|enviar)$"
+  metric_prefix                = replace(var.prefix, "-", "_")
 }
 
 resource "aws_s3_bucket" "frontend" {
-  bucket        = "${var.prefijo}-frontend-${data.aws_caller_identity.actual.account_id}"
+  bucket        = "${var.prefix}-frontend-${data.aws_caller_identity.current.account_id}"
   force_destroy = true
 }
 
@@ -30,21 +30,21 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "frontend" {
 }
 
 resource "aws_cloudfront_origin_access_control" "frontend" {
-  name                              = "${var.prefijo}-frontend"
+  name                              = "${var.prefix}-frontend"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
 }
 
-resource "aws_cloudfront_function" "enrutador_spa" {
-  name    = "${var.prefijo}-enrutador-spa"
+resource "aws_cloudfront_function" "spa_router" {
+  name    = "${var.prefix}-enrutador-spa"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = file("${path.module}/funciones/enrutador-spa.js")
+  code    = file("${path.module}/functions/spa-router.js")
 }
 
-resource "aws_wafv2_web_acl" "entrada" {
-  name  = "${var.prefijo}-entrada"
+resource "aws_wafv2_web_acl" "edge" {
+  name  = "${var.prefix}-entrada"
   scope = "CLOUDFRONT"
 
   default_action {
@@ -61,14 +61,14 @@ resource "aws_wafv2_web_acl" "entrada" {
 
     statement {
       rate_based_statement {
-        limit              = var.limite_peticiones_por_ip
+        limit              = var.request_limit_per_ip
         aggregate_key_type = "IP"
       }
     }
 
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${local.metrica}_limite_por_ip"
+      metric_name                = "${local.metric_prefix}_limite_por_ip"
       sampled_requests_enabled   = false
     }
   }
@@ -90,7 +90,7 @@ resource "aws_wafv2_web_acl" "entrada" {
           not_statement {
             statement {
               regex_match_statement {
-                regex_string = local.rutas_sin_inspeccion_de_cuerpo
+                regex_string = local.body_inspection_exempt_paths
 
                 field_to_match {
                   uri_path {}
@@ -109,7 +109,7 @@ resource "aws_wafv2_web_acl" "entrada" {
 
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${local.metrica}_reglas_comunes"
+      metric_name                = "${local.metric_prefix}_reglas_comunes"
       sampled_requests_enabled   = false
     }
   }
@@ -131,7 +131,7 @@ resource "aws_wafv2_web_acl" "entrada" {
           not_statement {
             statement {
               regex_match_statement {
-                regex_string = local.rutas_sin_inspeccion_de_cuerpo
+                regex_string = local.body_inspection_exempt_paths
 
                 field_to_match {
                   uri_path {}
@@ -150,7 +150,7 @@ resource "aws_wafv2_web_acl" "entrada" {
 
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${local.metrica}_entradas_peligrosas"
+      metric_name                = "${local.metric_prefix}_entradas_peligrosas"
       sampled_requests_enabled   = false
     }
   }
@@ -172,25 +172,25 @@ resource "aws_wafv2_web_acl" "entrada" {
 
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${local.metrica}_reputacion_ip"
+      metric_name                = "${local.metric_prefix}_reputacion_ip"
       sampled_requests_enabled   = false
     }
   }
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = "${local.metrica}_entrada"
+    metric_name                = "${local.metric_prefix}_entrada"
     sampled_requests_enabled   = false
   }
 }
 
-resource "aws_cloudfront_distribution" "entrada" {
+resource "aws_cloudfront_distribution" "edge" {
   enabled         = true
   comment         = "Entrada unica de Kata"
   http_version    = "http2and3"
   is_ipv6_enabled = true
   price_class     = "PriceClass_All"
-  web_acl_id      = aws_wafv2_web_acl.entrada.arn
+  web_acl_id      = aws_wafv2_web_acl.edge.arn
 
   origin {
     domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
@@ -203,7 +203,7 @@ resource "aws_cloudfront_distribution" "entrada" {
     origin_id   = "api"
 
     custom_origin_config {
-      http_port              = var.puerto_api
+      http_port              = var.api_port
       https_port             = 443
       origin_protocol_policy = "http-only"
       origin_ssl_protocols   = ["TLSv1.2"]
@@ -221,7 +221,7 @@ resource "aws_cloudfront_distribution" "entrada" {
 
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.enrutador_spa.arn
+      function_arn = aws_cloudfront_function.spa_router.arn
     }
   }
 
@@ -262,7 +262,7 @@ resource "aws_s3_bucket_policy" "frontend" {
       Resource  = "${aws_s3_bucket.frontend.arn}/*"
       Condition = {
         StringEquals = {
-          "AWS:SourceArn" = aws_cloudfront_distribution.entrada.arn
+          "AWS:SourceArn" = aws_cloudfront_distribution.edge.arn
         }
       }
     }]
@@ -277,7 +277,7 @@ resource "aws_pricingplanmanager_subscription" "cloudfront" {
   usage_level = "DEFAULT"
 
   resource_arns = [
-    aws_cloudfront_distribution.entrada.arn,
-    aws_wafv2_web_acl.entrada.arn,
+    aws_cloudfront_distribution.edge.arn,
+    aws_wafv2_web_acl.edge.arn,
   ]
 }

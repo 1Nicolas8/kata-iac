@@ -3,17 +3,17 @@ data "aws_rds_engine_version" "postgres" {
   preferred_versions = ["18.7", "18.6", "18.5", "18.4", "18.3", "18.2", "18.1"]
 }
 
-resource "aws_db_subnet_group" "base" {
-  name       = "${var.prefijo}-base"
-  subnet_ids = aws_subnet.privada[*].id
+resource "aws_db_subnet_group" "database" {
+  name       = "${var.prefix}-base"
+  subnet_ids = aws_subnet.private[*].id
 
   tags = {
-    Nombre = "${var.prefijo}-base"
+    Nombre = "${var.prefix}-base"
   }
 }
 
-resource "aws_db_parameter_group" "base" {
-  name   = "${var.prefijo}-postgres"
+resource "aws_db_parameter_group" "database" {
+  name   = "${var.prefix}-postgres"
   family = "postgres18"
 
   parameter {
@@ -23,12 +23,12 @@ resource "aws_db_parameter_group" "base" {
   }
 }
 
-resource "aws_db_instance" "principal" {
-  identifier = "${var.prefijo}-postgres"
+resource "aws_db_instance" "main" {
+  identifier = "${var.prefix}-postgres"
 
   engine         = "postgres"
   engine_version = data.aws_rds_engine_version.postgres.version
-  instance_class = var.clase_base
+  instance_class = var.db_instance_class
 
   db_name  = "kata"
   username = "kata_admin"
@@ -39,13 +39,13 @@ resource "aws_db_instance" "principal" {
   storage_type      = "gp3"
   storage_encrypted = true
 
-  db_subnet_group_name   = aws_db_subnet_group.base.name
-  parameter_group_name   = aws_db_parameter_group.base.name
-  vpc_security_group_ids = [aws_security_group.base.id]
+  db_subnet_group_name   = aws_db_subnet_group.database.name
+  parameter_group_name   = aws_db_parameter_group.database.name
+  vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
   multi_az               = false
 
-  backup_retention_period = var.retencion_respaldos_dias
+  backup_retention_period = var.backup_retention_days
   copy_tags_to_snapshot   = true
   deletion_protection     = false
   skip_final_snapshot     = true
@@ -54,6 +54,6 @@ resource "aws_db_instance" "principal" {
   apply_immediately          = true
 
   tags = {
-    Nombre = "${var.prefijo}-postgres"
+    Nombre = "${var.prefix}-postgres"
   }
 }

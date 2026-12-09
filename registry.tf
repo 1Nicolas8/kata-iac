@@ -1,5 +1,5 @@
 resource "aws_ecr_repository" "api" {
-  name                 = "${var.prefijo}-api"
+  name                 = "${var.prefix}-api"
   image_tag_mutability = "MUTABLE"
   force_delete         = true
 
@@ -9,7 +9,7 @@ resource "aws_ecr_repository" "api" {
 }
 
 resource "aws_ecr_repository" "worker" {
-  name                 = "${var.prefijo}-worker"
+  name                 = "${var.prefix}-worker"
   image_tag_mutability = "MUTABLE"
   force_delete         = true
 

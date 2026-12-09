@@ -11,5 +11,5 @@ override.tf.json
 terraform.rc
 *.auto.tfvars
 *.tfvars
-!ejemplo.tfvars
+!example.tfvars
 .DS_Store

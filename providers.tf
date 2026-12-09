@@ -3,7 +3,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Proyecto      = var.prefijo
+      Proyecto      = var.prefix
       GestionadoPor = "terraform"
     }
   }

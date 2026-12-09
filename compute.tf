@@ -1,9 +1,9 @@
-data "aws_ssm_parameter" "ami_amazon_linux" {
+data "aws_ssm_parameter" "amazon_linux_ami" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
 
 locals {
-  metadatos = {
+  metadata = {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
     http_put_response_hop_limit = 2
@@ -11,27 +11,27 @@ locals {
 }
 
 resource "aws_instance" "api" {
-  ami                    = data.aws_ssm_parameter.ami_amazon_linux.value
-  instance_type          = var.tipo_instancia
-  subnet_id              = aws_subnet.publica[0].id
+  ami                    = data.aws_ssm_parameter.amazon_linux_ami.value
+  instance_type          = var.instance_type
+  subnet_id              = aws_subnet.public[0].id
   vpc_security_group_ids = [aws_security_group.api.id]
   iam_instance_profile   = aws_iam_instance_profile.api.name
 
-  user_data = templatefile("${path.module}/arranque/api.sh", {
+  user_data = templatefile("${path.module}/bootstrap/api.sh", {
     region          = "us-east-1"
-    registro        = aws_ecr_repository.api.repository_url
-    etiqueta        = var.etiqueta_imagen
-    puerto          = var.puerto_api
-    secreto_base    = aws_db_instance.principal.master_user_secret[0].secret_arn
-    secreto_jwt     = aws_secretsmanager_secret.llave_jwt.arn
-    cola_ejecucion  = aws_sqs_queue.ejecucion.url
-    cola_resultados = aws_sqs_queue.resultados.url
+    registry        = aws_ecr_repository.api.repository_url
+    tag             = var.image_tag
+    port            = var.api_port
+    db_secret       = aws_db_instance.main.master_user_secret[0].secret_arn
+    jwt_secret      = aws_secretsmanager_secret.jwt_key.arn
+    execution_queue = aws_sqs_queue.execution.url
+    results_queue   = aws_sqs_queue.results.url
   })
 
   metadata_options {
-    http_endpoint               = local.metadatos.http_endpoint
-    http_tokens                 = local.metadatos.http_tokens
-    http_put_response_hop_limit = local.metadatos.http_put_response_hop_limit
+    http_endpoint               = local.metadata.http_endpoint
+    http_tokens                 = local.metadata.http_tokens
+    http_put_response_hop_limit = local.metadata.http_put_response_hop_limit
   }
 
   root_block_device {
@@ -41,7 +41,7 @@ resource "aws_instance" "api" {
   }
 
   tags = {
-    Nombre = "${var.prefijo}-api"
+    Nombre = "${var.prefix}-api"
   }
 }
 
@@ -50,12 +50,12 @@ resource "aws_eip" "api" {
   instance = aws_instance.api.id
 
   tags = {
-    Nombre = "${var.prefijo}-api"
+    Nombre = "${var.prefix}-api"
   }
 }
 
-resource "aws_cloudwatch_metric_alarm" "recuperar_api" {
-  alarm_name          = "${var.prefijo}-recuperar-api"
+resource "aws_cloudwatch_metric_alarm" "recover_api" {
+  alarm_name          = "${var.prefix}-recuperar-api"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 2
   metric_name         = "StatusCheckFailed_System"
@@ -73,9 +73,9 @@ resource "aws_cloudwatch_metric_alarm" "recuperar_api" {
 }
 
 resource "aws_launch_template" "worker" {
-  name_prefix   = "${var.prefijo}-worker-"
-  image_id      = data.aws_ssm_parameter.ami_amazon_linux.value
-  instance_type = var.tipo_instancia
+  name_prefix   = "${var.prefix}-worker-"
+  image_id      = data.aws_ssm_parameter.amazon_linux_ami.value
+  instance_type = var.instance_type
 
   iam_instance_profile {
     name = aws_iam_instance_profile.worker.name
@@ -83,18 +83,18 @@ resource "aws_launch_template" "worker" {
 
   vpc_security_group_ids = [aws_security_group.workers.id]
 
-  user_data = base64encode(templatefile("${path.module}/arranque/worker.sh", {
+  user_data = base64encode(templatefile("${path.module}/bootstrap/worker.sh", {
     region          = "us-east-1"
-    registro        = aws_ecr_repository.worker.repository_url
-    etiqueta        = var.etiqueta_imagen
-    cola_ejecucion  = aws_sqs_queue.ejecucion.url
-    cola_resultados = aws_sqs_queue.resultados.url
+    registry        = aws_ecr_repository.worker.repository_url
+    tag             = var.image_tag
+    execution_queue = aws_sqs_queue.execution.url
+    results_queue   = aws_sqs_queue.results.url
   }))
 
   metadata_options {
-    http_endpoint               = local.metadatos.http_endpoint
-    http_tokens                 = local.metadatos.http_tokens
-    http_put_response_hop_limit = local.metadatos.http_put_response_hop_limit
+    http_endpoint               = local.metadata.http_endpoint
+    http_tokens                 = local.metadata.http_tokens
+    http_put_response_hop_limit = local.metadata.http_put_response_hop_limit
   }
 
   block_device_mappings {
@@ -109,17 +109,17 @@ resource "aws_launch_template" "worker" {
   tag_specifications {
     resource_type = "instance"
     tags = {
-      Nombre = "${var.prefijo}-worker"
+      Nombre = "${var.prefix}-worker"
     }
   }
 }
 
 resource "aws_autoscaling_group" "workers" {
-  name                = "${var.prefijo}-workers"
+  name                = "${var.prefix}-workers"
   min_size            = 0
-  max_size            = var.workers_maximo
+  max_size            = var.workers_max
   desired_capacity    = 0
-  vpc_zone_identifier = aws_subnet.publica[*].id
+  vpc_zone_identifier = aws_subnet.public[*].id
   health_check_type   = "EC2"
 
   launch_template {
@@ -129,29 +129,29 @@ resource "aws_autoscaling_group" "workers" {
 
   tag {
     key                 = "Nombre"
-    value               = "${var.prefijo}-worker"
+    value               = "${var.prefix}-worker"
     propagate_at_launch = true
   }
 }
 
-resource "aws_autoscaling_policy" "ampliar_workers" {
-  name                   = "${var.prefijo}-workers-ampliar"
+resource "aws_autoscaling_policy" "scale_out_workers" {
+  name                   = "${var.prefix}-workers-ampliar"
   autoscaling_group_name = aws_autoscaling_group.workers.name
   adjustment_type        = "ChangeInCapacity"
   scaling_adjustment     = 1
   cooldown               = 180
 }
 
-resource "aws_autoscaling_policy" "reducir_workers" {
-  name                   = "${var.prefijo}-workers-reducir"
+resource "aws_autoscaling_policy" "scale_in_workers" {
+  name                   = "${var.prefix}-workers-reducir"
   autoscaling_group_name = aws_autoscaling_group.workers.name
   adjustment_type        = "ChangeInCapacity"
   scaling_adjustment     = -1
   cooldown               = 300
 }
 
-resource "aws_cloudwatch_metric_alarm" "cola_con_mensajes" {
-  alarm_name          = "${var.prefijo}-cola-ejecucion-con-mensajes"
+resource "aws_cloudwatch_metric_alarm" "queue_has_messages" {
+  alarm_name          = "${var.prefix}-cola-ejecucion-con-mensajes"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
   metric_name         = "ApproximateNumberOfMessagesVisible"
@@ -161,14 +161,14 @@ resource "aws_cloudwatch_metric_alarm" "cola_con_mensajes" {
   threshold           = 1
 
   dimensions = {
-    QueueName = aws_sqs_queue.ejecucion.name
+    QueueName = aws_sqs_queue.execution.name
   }
 
-  alarm_actions = [aws_autoscaling_policy.ampliar_workers.arn]
+  alarm_actions = [aws_autoscaling_policy.scale_out_workers.arn]
 }
 
-resource "aws_cloudwatch_metric_alarm" "cola_vacia" {
-  alarm_name          = "${var.prefijo}-cola-ejecucion-vacia"
+resource "aws_cloudwatch_metric_alarm" "queue_empty" {
+  alarm_name          = "${var.prefix}-cola-ejecucion-vacia"
   comparison_operator = "LessThanThreshold"
   evaluation_periods  = 10
   metric_name         = "ApproximateNumberOfMessagesVisible"
@@ -178,8 +178,8 @@ resource "aws_cloudwatch_metric_alarm" "cola_vacia" {
   threshold           = 1
 
   dimensions = {
-    QueueName = aws_sqs_queue.ejecucion.name
+    QueueName = aws_sqs_queue.execution.name
   }
 
-  alarm_actions = [aws_autoscaling_policy.reducir_workers.arn]
+  alarm_actions = [aws_autoscaling_policy.scale_in_workers.arn]
 }

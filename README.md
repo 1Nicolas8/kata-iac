@@ -2,9 +2,19 @@
 
 Infraestructura de la Plataforma de Evaluación Técnica en AWS, en `us-east-1`. Sigue el ADR-005 y el ADR-004. No modifica `kata-backend`, `kata-frontend`, `kata-database` ni `kata-documentation`.
 
-`terraform apply` crea la plataforma. No publica las imágenes, no corre las migraciones y no sube el sitio. Esas piezas siguen en sus repos.
+## Estado
 
-## Qué queda desplegado
+La infraestructura de este repositorio es una propuesta de despliegue en AWS. Está validada con `terraform fmt` y `terraform validate`, pero **no está desplegada**: no se ejecutó `terraform plan` ni `terraform apply` contra ninguna cuenta. El alcance del proyecto es el entorno local.
+
+## Entorno local
+
+El entorno de trabajo es [`local/`](local/README.md), con Docker Compose. Allí el backend ejecuta él mismo el código de los candidatos, en contenedores sandbox.
+
+La arquitectura AWS de este repositorio separa la ejecución en workers que consumen colas SQS. El backend actual todavía no los usa (ver la sección de variables más abajo): es la evolución prevista, y por eso existen las dos configuraciones.
+
+## Qué crearía `terraform apply`
+
+`terraform apply` crearía la plataforma. No publica las imágenes, no corre las migraciones y no sube el sitio. Esas piezas siguen en sus repos.
 
 CloudFront, en el plan Free, es la única puerta de entrada con HTTPS. El sitio de Angular está en S3 y solo CloudFront puede leerlo. `/api/*` se reenvía a una instancia EC2. No hay balanceador ni API Gateway.
 
@@ -40,10 +50,10 @@ Hace falta Terraform 1.10 o superior y credenciales de la cuenta, con permiso pa
 
 ```bash
 terraform init
-terraform plan -var-file=ejemplo.tfvars
+terraform plan -var-file=example.tfvars
 ```
 
-`apply` solo cuando se quiera crear los recursos de verdad. `destroy` los borra. El bucket del frontend y los registros se vacían al destruir, porque este entorno es el de la kata.
+`apply` solo cuando se quiera crear los recursos de verdad; hasta hoy no se ha hecho. `destroy` los borra. El bucket del frontend y los registros se vacían al destruir, porque este entorno es el de la kata.
 
 El estado de Terraform guarda la llave de los tokens. No se commitea: `.gitignore` excluye `*.tfstate`.
 
@@ -54,4 +64,4 @@ El estado de Terraform guarda la llave de los tokens. No se commitea: `.gitignor
 3. Las imágenes de `kata-backend` en los dos registros.
 4. El build de Angular en el bucket del frontend.
 
-La dirección pública sale en el output `url_publica`.
+La dirección pública sale en el output `public_url`.
